@@ -121,7 +121,7 @@ window.addEventListener('DOMContentLoaded', () => {
                 link.href = imageUrl.href;
                 link.target = '_blank';
                 link.rel = 'noopener noreferrer';
-                link.textContent = `Ver imagen ${index + 1}`;
+                link.textContent = `Ver adjunto ${index + 1}`;
                 link.className = 'history-image-link';
                 imageLinks.append(link);
             });

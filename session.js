@@ -21,6 +21,61 @@ const ENTRIES_STORAGE_KEY = 'bitacora_entries';
 const ENTRY_STORAGE_PREFIX = 'bitacora_entry:';
 const THEME_STORAGE_KEY = 'bitacora_theme';
 
+function videoStore(mode, action) {
+	return new Promise((resolve, reject) => {
+		if (typeof indexedDB === 'undefined') {
+			reject(new Error('Este navegador no permite guardar videos localmente.'));
+			return;
+		}
+		let blocked = false;
+		const request = indexedDB.open('bitacora_media', 1);
+		request.onupgradeneeded = () => request.result.createObjectStore('videos');
+		request.onerror = () => reject(request.error);
+		request.onblocked = () => {
+			blocked = true;
+			reject(new Error('No se pudo abrir el almacenamiento de videos.'));
+		};
+		request.onsuccess = () => {
+			const db = request.result;
+			if (blocked) { db.close(); return; }
+			try {
+				const transaction = db.transaction('videos', mode);
+				const operation = action(transaction.objectStore('videos'));
+				transaction.oncomplete = () => { db.close(); resolve(operation.result); };
+				transaction.onerror = () => { db.close(); reject(transaction.error); };
+				transaction.onabort = () => { db.close(); reject(transaction.error || new Error('Se canceló el almacenamiento de videos.')); };
+			} catch (error) {
+				db.close();
+				reject(error);
+			}
+		};
+	});
+}
+
+function saveVideo(id, file) {
+	return videoStore('readwrite', store => store.put(file, id));
+}
+
+async function getVideo(id) {
+	const file = await videoStore('readonly', store => store.get(id));
+	if (!file) throw new Error('No se encontró el video guardado en este dispositivo.');
+	return file;
+}
+
+function deleteVideo(id) {
+	return videoStore('readwrite', store => store.delete(id));
+}
+
+function videoToDataUrl(file) {
+	return new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => resolve(reader.result);
+		reader.onerror = () => reject(new Error('No se pudo leer el video guardado.'));
+		reader.onabort = () => reject(new Error('Se canceló la lectura del video.'));
+		reader.readAsDataURL(file);
+	});
+}
+
 function setTheme(theme) {
 	document.documentElement.dataset.theme = theme;
 	const toggle = document.querySelector('[data-theme-toggle]');

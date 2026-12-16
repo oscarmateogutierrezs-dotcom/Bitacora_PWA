@@ -197,6 +197,14 @@ test('history page and script are precached', async () => {
   assert.ok(historyScript);
 });
 
+test('integrated camera is available offline with the dashboard', async () => {
+  const { context, handlers } = createWorker();
+  let installPromise;
+  handlers.install({ waitUntil: promise => { installPromise = promise; } });
+  await installPromise;
+  assert.ok(await context.caches.match(new Request('https://example.test/app/camera.js')));
+});
+
 test('history entries load when there is no active session', async () => {
   const historyCode = fs.readFileSync('historial.js', 'utf8');
   const listeners = {};

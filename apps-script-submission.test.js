@@ -5,6 +5,7 @@ const vm = require('node:vm');
 
 function createBackend() {
     const rows = [];
+    const files = [];
     const properties = new Map();
     const sheet = {
         getLastRow: () => rows.length,
@@ -20,6 +21,14 @@ function createBackend() {
             openById: () => ({ getSheetById: () => sheet }),
             flush() {}
         },
+        Utilities: {
+            base64Decode: value => Buffer.from(value, 'base64'),
+            newBlob: (data, type, name) => ({ data, type, name })
+        },
+        DriveApp: { getFolderById: () => ({ createFile: file => {
+            files.push(file);
+            return { getUrl: () => `https://example.test/${file.name}` };
+        } }) },
         ContentService: {
             MimeType: { JAVASCRIPT: 'javascript', JSON: 'json' },
             createTextOutput: text => ({ text, setMimeType() { return this; } })
@@ -27,7 +36,7 @@ function createBackend() {
     };
     vm.createContext(backend);
     vm.runInContext(fs.readFileSync('..\\apps-script\\Code.gs', 'utf8'), backend);
-    return { backend, rows, properties };
+    return { backend, rows, properties, files };
 }
 
 test('duplicate submissions are identified by their ID in column J', () => {
@@ -67,4 +76,37 @@ test('invalid submission IDs are rejected before writing to the sheet', () => {
     const event = { postData: { contents: JSON.stringify({ submissionId: 'not valid!' }) } };
     assert.equal(JSON.parse(backend.doPost(event).text).success, false);
     assert.equal(rows.length, 0);
+});
+
+test('saves images and videos with their correct MIME types and extensions', () => {
+    const { backend, rows, files } = createBackend();
+    const event = { postData: { contents: JSON.stringify({
+        submissionId: 'media', imagenes: ['data:image/jpeg;base64,AAAA', 'data:video/quicktime;base64,AAAA']
+    }) } };
+    assert.equal(JSON.parse(backend.doPost(event).text).success, true);
+    assert.equal(files[0].name, 'reporte-media-1.jpg');
+    assert.equal(files[1].name, 'reporte-media-2.mov');
+    assert.equal(files[1].type, 'video/quicktime');
+    assert.match(rows[0][8], /reporte-media-2\.mov/);
+});
+
+test('accepts 20 MB videos and rejects larger or unsupported attachments before writing', () => {
+    const { backend, rows, files } = createBackend();
+    const data = Buffer.alloc(20 * 1024 * 1024).toString('base64');
+    assert.doesNotThrow(() => backend.validateAttachment(`data:video/mp4;base64,${data}`));
+    const tooLarge = Buffer.alloc(20 * 1024 * 1024 + 1).toString('base64');
+    for (const invalid of [`data:video/mp4;base64,${tooLarge}`, 'data:video/unsupported;base64,AAAA']) {
+        const event = { postData: { contents: JSON.stringify({
+            submissionId: 'invalid-media', imagenes: ['data:image/jpeg;base64,AAAA', invalid]
+        }) } };
+        assert.equal(JSON.parse(backend.doPost(event).text).success, false);
+    }
+    assert.equal(rows.length, 0);
+    assert.equal(files.length, 0);
+    const accepted = { postData: { contents: JSON.stringify({
+        submissionId: 'limit-media', imagenes: [`data:video/mp4;base64,${data}`]
+    }) } };
+    assert.equal(JSON.parse(backend.doPost(accepted).text).success, true);
+    assert.equal(rows.length, 1);
+    assert.equal(files[0].data.length, 20 * 1024 * 1024);
 });

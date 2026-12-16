@@ -472,6 +472,156 @@ button[type="submit"]:active {
     gap: 10px;
 }
 
+.camera-options {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.image-actions button.file-picker,
+.camera-options button.file-picker {
+    width: auto;
+    margin: 0;
+}
+
+.camera-panel {
+    box-sizing: border-box;
+    width: min(94%, 600px);
+    max-height: 90vh;
+    margin: auto;
+    padding: 20px;
+    border: 0;
+    border-radius: 12px;
+    color: #1e293b;
+    background: #ffffff;
+    overflow-y: auto;
+}
+
+.camera-panel::backdrop {
+    background: rgba(15, 23, 42, 0.7);
+}
+
+.camera-panel h2 {
+    margin: 0;
+    text-align: center;
+}
+
+.camera-header {
+    display: grid;
+    grid-template-columns: 44px 1fr 44px;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.camera-header button.camera-header-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    border: 2px solid #0369a1;
+    color: #0369a1;
+    background: transparent;
+    font-size: 26px;
+    line-height: 1;
+}
+
+.camera-header button.camera-reload {
+    border-radius: 50%;
+}
+
+.camera-header button.camera-close {
+    border-color: #dc2626;
+    border-radius: 0;
+    color: #dc2626;
+    font-size: 20px;
+}
+
+.camera-header button.camera-header-button:hover {
+    background: rgba(3, 105, 161, 0.1);
+}
+
+.camera-header button.camera-close:hover {
+    background: rgba(220, 38, 38, 0.1);
+}
+
+.camera-header button.camera-header-button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.camera-header button.camera-header-button:focus-visible {
+    outline: 3px solid #38bdf8;
+    outline-offset: 3px;
+}
+
+.camera-capture-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 20px;
+}
+
+.camera-capture-actions > div {
+    display: flex;
+}
+
+.camera-options .camera-capture-actions button.file-picker {
+    box-sizing: border-box;
+    width: 100%;
+    height: auto;
+    min-height: 48px;
+    padding: 8px;
+    gap: 8px;
+    text-align: center;
+}
+
+.camera-capture-actions svg {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linejoin: round;
+}
+
+.camera-capture-actions button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.camera-options [hidden] {
+    display: none;
+}
+
+.camera-panel video {
+    display: block;
+    width: 100%;
+    max-height: min(45vh, 360px);
+    background: #111827;
+    border-radius: 6px;
+    object-fit: contain;
+}
+
+html[data-theme="dark"] .camera-panel {
+    color: #e2e8f0;
+    background: #1e293b;
+}
+
+html[data-theme="dark"] .camera-header button.camera-reload {
+    border-color: #7dd3fc;
+    color: #7dd3fc;
+}
+
+html[data-theme="dark"] .camera-header button.camera-close {
+    border-color: #f87171;
+    color: #f87171;
+}
+
 .file-picker {
     display: inline-flex;
     align-items: center;

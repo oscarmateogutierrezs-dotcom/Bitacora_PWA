@@ -59,7 +59,7 @@ window.addEventListener('DOMContentLoaded', () => {
     const duracionHorasInput = document.getElementById('duracionHoras');
     const duracionMinutosInput = document.getElementById('duracionMinutos');
     const imagenInput = document.getElementById('imagen');
-    const camaraInput = document.getElementById('camara');
+    const cameraToggle = document.getElementById('cameraToggle');
     const imagenAyuda = document.getElementById('imagenAyuda');
     const imagenVistaPrevia = document.getElementById('imagenVistaPrevia');
     const submitButton = form.querySelector('button[type="submit"]');
@@ -68,6 +68,11 @@ window.addEventListener('DOMContentLoaded', () => {
     const selectedImages = [];
     let imageCompressionQueue = Promise.resolve();
     let submitErrorTimeout = null;
+    const videoTypes = new Set(['video/mp4', 'video/webm', 'video/quicktime', 'video/3gpp', 'video/x-m4v']);
+    const maxVideoSize = 20 * 1024 * 1024;
+    const maxAttachmentDataLength = 30 * 1024 * 1024;
+    let historyVideoUrls = [];
+    let historyRenderVersion = 0;
 
     function createSubmissionId() {
         if (typeof crypto !== 'undefined' && crypto.randomUUID) {
@@ -83,7 +88,7 @@ window.addEventListener('DOMContentLoaded', () => {
         submitButton.textContent = 'Guardar Reporte';
         submitButton.classList.remove('is-saving');
         imagenInput.disabled = false;
-        camaraInput.disabled = false;
+        cameraToggle.disabled = false;
         renderImagePreviews();
     }
 
@@ -204,25 +209,41 @@ window.addEventListener('DOMContentLoaded', () => {
     function handleImageSelection(event) {
         const files = Array.from(event.currentTarget.files || []);
         event.currentTarget.value = '';
+        addSelectedFiles(files);
+    }
+
+    function addSelectedFiles(files) {
         if (files.length === 0) {
             return;
         }
 
-        const validFiles = files.filter(file => file.type.startsWith('image/'));
+        const validFiles = files.filter(file => file.type.startsWith('image/') || videoTypes.has(file.type));
         if (validFiles.length !== files.length) {
-            showError('Solo se pueden adjuntar archivos de imagen.');
+            showError('Solo se admiten imágenes y videos MP4, WebM, MOV, 3GP o M4V.');
         }
 
         validFiles.forEach(file => {
+            const isVideo = videoTypes.has(file.type);
+            if (isVideo && file.size === 0) {
+                showError('El video está vacío. Seleccione otro archivo.');
+                return;
+            }
+            if (isVideo && file.size > maxVideoSize) {
+                showError('Cada video debe pesar como máximo 20 MB.');
+                return;
+            }
             const selectedImage = {
                 previewUrl: URL.createObjectURL(file),
+                file: isVideo ? file : null,
                 compression: null
             };
-            selectedImage.compression = imageCompressionQueue
-                .then(() => loadImage(file))
-                .then(image => compressImage(image))
-                .then(reportImage => ({ reportImage }), error => ({ error }));
-            imageCompressionQueue = selectedImage.compression.then(() => undefined, () => undefined);
+            if (!isVideo) {
+                selectedImage.compression = imageCompressionQueue
+                    .then(() => loadImage(file))
+                    .then(image => compressImage(image))
+                    .then(reportImage => ({ reportImage }), error => ({ error }));
+                imageCompressionQueue = selectedImage.compression.then(() => undefined, () => undefined);
+            }
             selectedImages.push(selectedImage);
         });
 
@@ -235,17 +256,24 @@ window.addEventListener('DOMContentLoaded', () => {
             const item = document.createElement('div');
             item.className = 'image-preview-item';
 
-            const image = document.createElement('img');
+            const image = document.createElement(selectedImage.file ? 'video' : 'img');
             image.src = selectedImage.previewUrl;
-            image.alt = `Vista previa de la imagen ${index + 1}`;
+            if (selectedImage.file) {
+                image.controls = true;
+                image.preload = 'metadata';
+                image.setAttribute('aria-label', `Vista previa del video ${index + 1}`);
+            } else {
+                image.alt = `Vista previa de la imagen ${index + 1}`;
+            }
             image.className = 'image-preview';
 
             const removeButton = document.createElement('button');
             removeButton.type = 'button';
             removeButton.className = 'image-remove';
             removeButton.textContent = '×';
-            removeButton.setAttribute('aria-label', `Quitar imagen ${index + 1}`);
-            removeButton.title = `Quitar imagen ${index + 1}`;
+            const mediaName = selectedImage.file ? 'video' : 'imagen';
+            removeButton.setAttribute('aria-label', `Quitar ${mediaName} ${index + 1}`);
+            removeButton.title = `Quitar ${mediaName} ${index + 1}`;
             removeButton.disabled = isSubmitting;
             removeButton.addEventListener('click', () => {
                 URL.revokeObjectURL(selectedImage.previewUrl);
@@ -260,8 +288,8 @@ window.addEventListener('DOMContentLoaded', () => {
         imagenVistaPrevia.replaceChildren(fragment);
         imagenVistaPrevia.hidden = selectedImages.length === 0;
         imagenAyuda.textContent = selectedImages.length
-            ? `${selectedImages.length} ${selectedImages.length === 1 ? 'imagen seleccionada' : 'imágenes seleccionadas'}. Puede agregar más antes de guardar.`
-            : 'Puede adjuntar varias imágenes como evidencia del reporte.';
+            ? `${selectedImages.length} ${selectedImages.length === 1 ? 'archivo seleccionado' : 'archivos seleccionados'}. Cada video puede pesar hasta 20 MB.`
+            : 'Puede adjuntar imágenes y videos de hasta 20 MB cada uno.';
     }
 
     function clearSelectedImages() {
@@ -271,7 +299,7 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     imagenInput.addEventListener('change', handleImageSelection);
-    camaraInput.addEventListener('change', handleImageSelection);
+    const camera = initializeCamera({ addFiles: addSelectedFiles, maxVideoSize, showError });
 
     function getSelectedMachines() {
         if (lubricacionCheck.checked) {
@@ -404,6 +432,10 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     function updateHistorialDisplay(container, entries) {
+        historyRenderVersion++;
+        const renderVersion = historyRenderVersion;
+        historyVideoUrls.forEach(url => URL.revokeObjectURL(url));
+        historyVideoUrls = [];
         if (!entries || entries.length === 0) {
             container.textContent = 'No hay novedades registradas en este dispositivo todavía.';
             return;
@@ -448,6 +480,26 @@ window.addEventListener('DOMContentLoaded', () => {
                 ? entry.imagenes
                 : (entry.imagen ? [entry.imagen] : []);
             reportImages.forEach((imageUrl, index) => {
+                if (imageUrl && typeof imageUrl === 'object' && imageUrl.videoId) {
+                    const video = document.createElement('video');
+                    video.className = 'image-preview';
+                    video.controls = true;
+                    video.preload = 'metadata';
+                    video.setAttribute('aria-label', `Video ${index + 1} adjunto al reporte`);
+                    report.append(video);
+                    getVideo(imageUrl.videoId).then(file => {
+                        if (renderVersion !== historyRenderVersion) return;
+                        const url = URL.createObjectURL(file);
+                        historyVideoUrls.push(url);
+                        video.src = url;
+                    }).catch(error => {
+                        console.error('No se pudo cargar el video local:', error);
+                        if (renderVersion === historyRenderVersion) {
+                            video.replaceWith(document.createTextNode('No se pudo cargar el video guardado.'));
+                        }
+                    });
+                    return;
+                }
                 const image = document.createElement('img');
                 image.src = imageUrl;
                 image.alt = `Imagen ${index + 1} adjunta al reporte`;
@@ -481,6 +533,10 @@ window.addEventListener('DOMContentLoaded', () => {
     form.addEventListener('submit', async (event) => {
         event.preventDefault()
         if (isSubmitting) {
+            return;
+        }
+        if (camera.isBusy()) {
+            showError('Termine la captura o la grabación antes de guardar el reporte.');
             return;
         }
 
@@ -547,21 +603,51 @@ window.addEventListener('DOMContentLoaded', () => {
         submitButton.textContent = 'Guardando...';
         submitButton.classList.add('is-saving');
         imagenInput.disabled = true;
-        camaraInput.disabled = true;
+        cameraToggle.disabled = true;
+        camera.close();
         renderImagePreviews();
 
         const imageCompressionResults = await Promise.all(
-            selectedImages.map(selectedImage => selectedImage.compression)
+            selectedImages.map(selectedImage => selectedImage.compression || Promise.resolve(null))
         );
-        const failedImage = imageCompressionResults.find(result => result.error);
+        const failedImage = imageCompressionResults.find(result => result && result.error);
         if (failedImage) {
             showError(failedImage.error.message);
             resetSubmitButton();
             return;
         }
-        const reportImages = imageCompressionResults.map(result => result.reportImage);
+        const attachmentDataLength = selectedImages.reduce((total, item, index) =>
+            total + (item.file ? 100 + 4 * Math.ceil(item.file.size / 3) : imageCompressionResults[index].reportImage.length), 0);
+        if (attachmentDataLength > maxAttachmentDataLength) {
+            showError('Los archivos adjuntos superan el límite conjunto de 30 MB codificados. Quite algunos y vuelva a intentarlo.');
+            resetSubmitButton();
+            return;
+        }
 
         activeSubmissionId = activeSubmissionId || createSubmissionId();
+        const savedVideoIds = [];
+        const reportImages = [];
+        try {
+            for (let index = 0; index < selectedImages.length; index++) {
+                const item = selectedImages[index];
+                if (item.file) {
+                    const videoId = `${activeSubmissionId}-${index}`;
+                    await saveVideo(videoId, item.file);
+                    savedVideoIds.push(videoId);
+                    reportImages.push({ videoId });
+                } else {
+                    reportImages.push(imageCompressionResults[index].reportImage);
+                }
+            }
+        } catch (error) {
+            console.error('No se pudo guardar el video:', error);
+            for (const id of savedVideoIds) {
+                try { await deleteVideo(id); } catch (cleanupError) { console.error('No se pudo eliminar el video temporal:', cleanupError); }
+            }
+            showError('No se pudo guardar el video en este dispositivo. Compruebe el espacio disponible e inténtelo de nuevo.');
+            resetSubmitButton();
+            return;
+        }
         const newEntry = {
             submissionId: activeSubmissionId,
             area: linea ? `${area} - ${linea}` : area,
@@ -580,6 +666,9 @@ window.addEventListener('DOMContentLoaded', () => {
         const localEntry = { ...newEntry, localCreatedAt: Date.now(), sendStatus: 'sending' };
         const savedEntries = saveEntry(localEntry);
         if (!savedEntries) {
+            for (const id of savedVideoIds) {
+                try { await deleteVideo(id); } catch (error) { console.error('No se pudo eliminar el video temporal:', error); }
+            }
             showError('No se pudo guardar una copia local del reporte; no se inició el envío. Libera espacio e inténtalo de nuevo.');
             resetSubmitButton();
             return;

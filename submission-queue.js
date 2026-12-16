@@ -58,16 +58,19 @@
 
     async function postEntry(entry) {
         const { sendStatus, localCreatedAt, ...payload } = entry;
-        const images = Array.isArray(payload.imagenes)
+        const attachments = Array.isArray(payload.imagenes)
             ? payload.imagenes
             : (payload.imagen ? [payload.imagen] : []);
+        const images = await Promise.all(attachments.map(async attachment =>
+            typeof attachment === 'string' ? attachment : videoToDataUrl(await getVideo(attachment.videoId))
+        ));
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 30000);
+        const timeout = setTimeout(() => controller.abort(), attachments.some(item => typeof item !== 'string') ? 180000 : 30000);
         try {
             const response = await fetch(endpointUrl, {
                 method: 'POST',
                 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify({ ...payload, imagenes: images, imagen: images[0] || '' }),
+                body: JSON.stringify({ ...payload, imagenes: images, imagen: images[0]?.startsWith('data:image/') ? images[0] : '' }),
                 mode: 'no-cors',
                 signal: controller.signal
             });

@@ -94,6 +94,35 @@ test('pauses offline and resumes after navigation without a session', async () =
     assert.equal(afterLogout.context.getEntries()[0].sendStatus, 'confirmed');
 });
 
+test('resolves locally stored videos for retries after reopening the app', async () => {
+    const storage = createStorage();
+    const first = createPage({ storage, online: false });
+    first.context.saveEntry({ ...entry, imagenes: [{ videoId: 'video-1' }] });
+    await first.context.window.BitacoraQueue.run();
+    let processed = false;
+    const reopened = createPage({
+        storage,
+        status: () => ({ success: true, processed }),
+        post: async () => { processed = true; return { type: 'opaque' }; }
+    });
+    reopened.context.getVideo = async id => { assert.equal(id, 'video-1'); return 'video'; };
+    reopened.context.videoToDataUrl = async () => 'data:video/mp4;base64,AAAA';
+    await reopened.context.window.BitacoraQueue.run();
+    assert.equal(reopened.requests[0].imagenes[0], 'data:video/mp4;base64,AAAA');
+    assert.equal(reopened.requests[0].imagen, '');
+    assert.equal(reopened.context.getEntries()[0].sendStatus, 'confirmed');
+});
+
+test('a missing local video leaves the report pending and is not posted', async () => {
+    const page = createPage({ status: () => ({ success: true, processed: false }) });
+    page.context.getVideo = async () => { throw new Error('missing'); };
+    page.context.saveEntry({ ...entry, imagenes: [{ videoId: 'missing' }] });
+    await page.context.window.BitacoraQueue.run();
+    assert.equal(page.requests.length, 0);
+    assert.equal(page.context.getEntries()[0].sendStatus, 'sending');
+    assert.ok(page.messages.length > 0);
+});
+
 test('online event resumes an offline queue without logging in', async () => {
     let processed = false;
     const page = createPage({

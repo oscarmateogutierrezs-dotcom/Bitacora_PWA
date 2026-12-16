@@ -11,6 +11,7 @@
     <script src="session.js"></script>
     <script src="submission-queue.js"></script>
     <script src="backguard.js"></script>
+    <script src="camera.js"></script>
     <script src="dashboard.js"></script>
 </head>
 <body>
@@ -75,14 +76,38 @@
             </div>
 
             <div class="input-group">
-                <label for="imagen">Fotografías o imágenes (opcional):</label>
+                <label for="imagen">Imágenes o videos (opcional):</label>
                 <div class="image-actions">
-                    <input type="file" id="imagen" class="file-input" accept="image/*" multiple>
-                    <label for="imagen" class="file-picker">Seleccionar imágenes</label>
-                    <input type="file" id="camara" class="file-input" accept="image/*" capture="environment">
-                    <label for="camara" class="file-picker file-picker-camera">Abrir cámara</label>
+                    <input type="file" id="imagen" class="file-input" accept="image/*,video/*" multiple>
+                    <label for="imagen" class="file-picker">Abrir galería</label>
+                    <button type="button" id="cameraToggle" class="file-picker file-picker-camera" aria-haspopup="dialog" aria-controls="cameraPanel">Abrir cámara</button>
                 </div>
-                <small id="imagenAyuda" class="file-help">Puede adjuntar varias imágenes como evidencia del reporte.</small>
+                <dialog id="cameraPanel" class="camera-panel" aria-labelledby="cameraTitle" aria-describedby="cameraMessage">
+                    <div class="camera-header">
+                        <button type="button" id="cameraRetry" class="camera-header-button camera-reload" aria-label="Recargar cámara" title="Recargar cámara">↻</button>
+                        <h2 id="cameraTitle">Cámara</h2>
+                        <button type="button" id="cameraClose" class="camera-header-button camera-close" aria-label="Cerrar cámara" title="Cerrar cámara" autofocus>X</button>
+                    </div>
+                    <video id="cameraPreview" autoplay muted playsinline aria-label="Vista de la cámara"></video>
+                    <p id="cameraMessage" role="status" aria-live="polite"></p>
+                    <div class="camera-options">
+                        <div class="camera-capture-actions">
+                            <button type="button" id="cameraPhoto" class="file-picker">
+                                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h3l2-3h6l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="3.5"/></svg>
+                                <span>Tomar foto</span>
+                            </button>
+                            <div>
+                                <button type="button" id="cameraRecord" class="file-picker">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="m16 10 6-4v12l-6-4Z"/></svg>
+                                    <span>Grabar video</span>
+                                </button>
+                                <button type="button" id="cameraStop" class="file-picker" hidden>Detener grabación</button>
+                            </div>
+                        </div>
+                        <button type="button" id="cameraSettings" class="file-picker" hidden>Abrir configuración</button>
+                    </div>
+                </dialog>
+                <small id="imagenAyuda" class="file-help">Puede adjuntar imágenes y videos de hasta 20 MB cada uno.</small>
                 <div id="imagenVistaPrevia" class="image-previews" hidden></div>
             </div>
 

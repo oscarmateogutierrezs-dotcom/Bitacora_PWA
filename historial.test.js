@@ -135,7 +135,7 @@ test('image links share the images area when machine and duration are absent', a
   const images = card.children[card.children.length - 1];
   assert.equal(images.className, 'history-entry-images');
   assert.deepEqual(images.children.map(link => link.href), ['https://example.test/1', 'https://example.test/2']);
-  assert.deepEqual(images.children.map(link => link.textContent), ['Ver imagen 1', 'Ver imagen 2']);
+  assert.deepEqual(images.children.map(link => link.textContent), ['Ver adjunto 1', 'Ver adjunto 2']);
 });
 
 test('entries without valid images do not contain an empty images area', async () => {

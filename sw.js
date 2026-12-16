@@ -1,10 +1,11 @@
-const CACHE_NAME = 'enterprise-v30';
+const CACHE_NAME = 'enterprise-v35';
 const META_CACHE_NAME = `${CACHE_NAME}-meta`;
 const ASSETS = [
   'login.html',
   'personas.js',
   'dashboard.html',
   'dashboard.js',
+  'camera.js',
   'historial.html',
   'historial.js',
   'offline.html',

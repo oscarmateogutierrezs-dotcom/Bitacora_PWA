@@ -3,11 +3,12 @@ const fs = require('node:fs');
 const test = require('node:test');
 const vm = require('node:vm');
 
-function createDashboard(entries) {
+function createDashboard(entries, options = {}) {
     const handlers = {};
     const elements = new Map();
     const timers = [];
-    const createNode = () => ({
+    const createNode = tagName => ({
+        tagName,
         children: [],
         style: {},
         listeners: {},
@@ -20,6 +21,8 @@ function createDashboard(entries) {
             contains(value) { return this.values.has(value); }
         },
         append(...children) { this.children.push(...children); },
+        setAttribute(name, value) { this[name] = value; },
+        replaceWith() {},
         replaceChildren(fragment) { this.children = fragment ? fragment.children : []; },
         addEventListener(type, handler) { this.listeners[type] = handler; },
         dispatchEvent(event) { if (this.listeners[event.type]) this.listeners[event.type](event); },
@@ -39,6 +42,14 @@ function createDashboard(entries) {
         },
         fetch: () => new Promise(() => {}),
         crypto: { randomUUID: () => 'new-report' },
+        initializeCamera: cameraOptions => {
+            if (options.onInitializeCamera) options.onInitializeCamera(cameraOptions);
+            return { close() {}, isBusy: () => false };
+        },
+        URL: { createObjectURL: () => 'blob:preview', revokeObjectURL() {} },
+        saveVideo: options.saveVideo || (async () => {}),
+        getVideo: options.getVideo || (async () => ({ type: 'video/mp4' })),
+        deleteVideo: options.deleteVideo || (async () => {}),
         Event: class { constructor(type) { this.type = type; } },
         setTimeout(callback, delay) { timers.push({ callback, delay }); return timers.length; },
         clearTimeout() {},
@@ -206,4 +217,100 @@ test('shows all reports when fewer than six exist and an empty message otherwise
     assert.deepEqual(displayedAreas(container), ['Reporte 2', 'Reporte 1']);
     const empty = createDashboard([]);
     assert.equal(empty.container.textContent, 'No hay novedades registradas en este dispositivo todavía.');
+});
+
+test('gallery and camera videos are previewed and saved as local references', async () => {
+    const entries = [];
+    const videos = new Map();
+    let camera;
+    const page = createDashboard(entries, {
+        onInitializeCamera: options => { camera = options; },
+        saveVideo: async (id, file) => videos.set(id, file),
+        getVideo: async id => videos.get(id)
+    });
+    const file = { type: 'video/mp4', size: 1024 };
+    const input = page.elements.get('imagen');
+    input.files = [file];
+    input.listeners.change({ currentTarget: input });
+    camera.addFiles([file]);
+    assert.equal(page.elements.get('imagenVistaPrevia').children.length, 2);
+    assert.equal(page.elements.get('imagenVistaPrevia').children[0].children[0].tagName, 'video');
+    page.elements.get('area').value = 'Taller';
+    page.document.getElementById('novedad').value = 'Prueba';
+    page.elements.get('maquinaGroup').hidden = true;
+    page.elements.get('duracionGroup').hidden = true;
+    await page.elements.get('bitacoraForm').listeners.submit({ preventDefault() {} });
+    assert.equal(videos.size, 2);
+    assert.deepEqual(JSON.parse(JSON.stringify(entries[0].imagenes)), [
+        { videoId: 'new-report-0' }, { videoId: 'new-report-1' }
+    ]);
+    assert.equal(page.container.children[0].children.at(-1).tagName, 'video');
+});
+
+test('rejects oversized or unsupported videos before saving', async () => {
+    const page = createDashboard([]);
+    const input = page.elements.get('imagen');
+    input.files = [{ type: 'video/mp4', size: 20 * 1024 * 1024 + 1 }];
+    input.listeners.change({ currentTarget: input });
+    assert.match(page.elements.get('form-error-desc').innerText, /20 MB/);
+    assert.equal(page.elements.get('imagenVistaPrevia').children.length, 0);
+    input.files = [{ type: 'video/unsupported', size: 1 }];
+    input.listeners.change({ currentTarget: input });
+    assert.match(page.elements.get('form-error-desc').innerText, /Solo se admiten/);
+    input.files = [{ type: 'video/mp4', size: 0 }];
+    input.listeners.change({ currentTarget: input });
+    assert.match(page.elements.get('form-error-desc').innerText, /vacío/);
+});
+
+test('saves a 20 MB video within the combined attachment limit', async () => {
+    const entries = [];
+    const videos = new Map();
+    const page = createDashboard(entries, {
+        saveVideo: async (id, file) => videos.set(id, file),
+        getVideo: async id => videos.get(id)
+    });
+    const input = page.elements.get('imagen');
+    input.files = [{ type: 'video/mp4', size: 20 * 1024 * 1024 }];
+    input.listeners.change({ currentTarget: input });
+    page.elements.get('area').value = 'Taller';
+    page.document.getElementById('novedad').value = 'Prueba';
+    page.elements.get('maquinaGroup').hidden = true;
+    page.elements.get('duracionGroup').hidden = true;
+    await page.elements.get('bitacoraForm').listeners.submit({ preventDefault() {} });
+    assert.equal(entries.length, 1);
+    assert.equal(videos.get('new-report-0').size, 20 * 1024 * 1024);
+});
+
+test('rejects attachments that exceed the combined limit', async () => {
+    const entries = [];
+    const page = createDashboard(entries);
+    const input = page.elements.get('imagen');
+    input.files = Array.from({ length: 2 }, () => ({ type: 'video/mp4', size: 20 * 1024 * 1024 }));
+    input.listeners.change({ currentTarget: input });
+    assert.equal(page.elements.get('imagenVistaPrevia').children.length, 2);
+    page.elements.get('area').value = 'Taller';
+    page.document.getElementById('novedad').value = 'Prueba';
+    page.elements.get('maquinaGroup').hidden = true;
+    page.elements.get('duracionGroup').hidden = true;
+    await page.elements.get('bitacoraForm').listeners.submit({ preventDefault() {} });
+    assert.equal(entries.length, 0);
+    assert.match(page.elements.get('form-error-desc').innerText, /límite conjunto/);
+});
+
+test('does not save a report when local video storage fails', async () => {
+    const entries = [];
+    let camera;
+    const page = createDashboard(entries, {
+        onInitializeCamera: options => { camera = options; },
+        saveVideo: async () => { throw new Error('quota'); }
+    });
+    camera.addFiles([{ type: 'video/mp4', size: 1 }]);
+    page.elements.get('area').value = 'Taller';
+    page.document.getElementById('novedad').value = 'Prueba';
+    page.elements.get('maquinaGroup').hidden = true;
+    page.elements.get('duracionGroup').hidden = true;
+    await page.elements.get('bitacoraForm').listeners.submit({ preventDefault() {} });
+    assert.equal(entries.length, 0);
+    assert.match(page.elements.get('form-error-desc').innerText, /No se pudo guardar el video/);
+    assert.equal(page.elements.get('imagenVistaPrevia').children.length, 1);
 });
