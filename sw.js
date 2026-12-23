@@ -1,4 +1,4 @@
-const CACHE_NAME = 'enterprise-v35';
+const CACHE_NAME = 'enterprise-v36';
 const META_CACHE_NAME = `${CACHE_NAME}-meta`;
 const ASSETS = [
   'login.html',
@@ -12,6 +12,7 @@ const ASSETS = [
   'session.js',
   'submission-queue.js',
   'backguard.js',
+  'battery.js',
   'areasMaquinas.json',
   'style.css',
   'manifest.json',

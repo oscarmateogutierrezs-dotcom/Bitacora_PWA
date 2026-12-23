@@ -11,10 +11,12 @@
     <script src="session.js"></script>
     <script src="submission-queue.js"></script>
     <script src="backguard.js"></script>
+    <script src="battery.js" defer></script>
     <script src="camera.js"></script>
     <script src="dashboard.js"></script>
 </head>
 <body>
+    <div id="battery-indicator" class="battery-indicator" role="status" hidden>Batería: consultando...</div>
     <p id="compatibility-error" role="alert" aria-live="assertive" hidden>Este navegador no es compatible con esta aplicación.</p>
     <p id="service-worker-error" role="status" aria-live="polite" hidden>No se pudo activar el modo sin conexión.</p>
 
