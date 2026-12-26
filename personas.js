@@ -3,7 +3,7 @@ const PERSONAS_CAPACITOR = [
     { nombre: 'Camilo Castillo', cargo: 'Eléctrico' },
     { nombre: 'Daniel Arias', cargo: 'Mecánico' },
     { nombre: 'Donaldo Macea', cargo: 'Mecánico Automotriz' },
-    { nombre: 'Germán Barbosa', cargo: 'Eléctrico' },
+    { nombre: 'Enrique Carrillo', cargo: 'Mecánico' },
     { nombre: 'Ivan Ripoll', cargo: 'Mecánico' },
     { nombre: 'Jordi Ibáñez', cargo: 'Mecánico' },
     { nombre: 'Julio Marenco', cargo: 'Eléctrico' },
